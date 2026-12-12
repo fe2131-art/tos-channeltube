@@ -1,0 +1,179 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # ChannelTube 0.9.16 synchronises
+    # and downloads video and audio
+    # from YouTube channels you add,
+    # using yt-dlp, packaged
+    # unmodified from the upstream
+    # author's Docker Hub image
+    # thewicklowwolf/channeltube:0.9.16,
+    # version-pinned for amd64 and
+    # arm64 (verified from the Docker
+    # Hub API), not latest. One
+    # container; no external database
+    # is needed. Only download
+    # content you have the right to
+    # download and keep.
+    # Licence: GPL-3.0 (upstream
+    # LICENSE bundled verbatim as
+    # upstream-LICENSE.txt);
+    # ChannelTube is a project of
+    # TheWicklowWolf.
+    image: thewicklowwolf/channeltube:0.9.16
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Three mounts, all inside the
+    # single app data folder:
+    # config/ (channel_list.json,
+    # settings_config.json and an
+    # optional cookies.txt you place
+    # there yourself), downloads/
+    # (video, one folder per channel)
+    # and audio_downloads/ (audio).
+    # Privacy: deleting the app data
+    # folder deletes the settings,
+    # cookies and downloads together.
+    # settings_config.json can hold
+    # Plex or Jellyfin tokens you
+    # enter, and cookies.txt holds
+    # YouTube session cookies; both
+    # are kept mode 600 by the
+    # entrypoint below. Back up the
+    # folder privately and never
+    # share those two files. Note
+    # that ChannelTube itself
+    # deletes downloaded files older
+    # than each channel's Keep Days
+    # setting during a sync.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/config:/channeltube/config
+      - /Volume1/DockerAppData/__APP_ID__/downloads:/channeltube/downloads
+      - /Volume1/DockerAppData/__APP_ID__/audio_downloads:/channeltube/audio_downloads
+    # Web UI: http://<NAS>:18659/
+    # (5000 inside the container).
+    # No other port is published.
+    # WARNING, verified live:
+    # ChannelTube has NO
+    # authentication at all. Anyone
+    # who can open this page can add,
+    # change and remove channels,
+    # start a download sync, change
+    # the sync schedule and media
+    # server settings, and read back
+    # any Plex or Jellyfin token
+    # stored in the settings. There
+    # is no account to create and no
+    # password to set. Keep port
+    # 18659 on your trusted LAN
+    # only: never publish it to the
+    # internet, never port-forward
+    # it, and do not enter media
+    # server tokens or place a
+    # cookies.txt unless everyone
+    # on that LAN is trusted.
+    ports:
+      - "18659:5000"
+    # No secret is written in this
+    # file. Upstream's built-in
+    # example media server address
+    # and token values are replaced
+    # on first start by the seeded
+    # empty settings below, so no
+    # Plex or Jellyfin connection is
+    # attempted until you enter your
+    # own values. auto_update_hour
+    # is -1, so yt-dlp never updates
+    # itself. Third-party API
+    # disclosure: fetching channel
+    # lists, thumbnails, subtitles
+    # and media from YouTube (and
+    # its media servers) is the
+    # function of this app, so the
+    # channel links, video IDs and,
+    # if you provide one, your
+    # cookies.txt session cookies
+    # are sent to YouTube when you
+    # sync. Downloads also query the
+    # SponsorBlock service
+    # (sponsor.ajay.app) with the
+    # video ID to remove sponsor
+    # segments. Optional Plex or
+    # Jellyfin library scans go only
+    # to the address and token you
+    # enter. There is no telemetry
+    # or analytics.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - PUID=1000
+      - PGID=1000
+      - auto_update_hour=-1
+    # user: "0:0" is DELIBERATE and
+    # only for startup: the wrapper
+    # below seeds the empty settings
+    # file and tightens cookie and
+    # settings permissions, and the
+    # upstream entrypoint must start
+    # as root to give the app
+    # folders to the app user
+    # (uid 1000) before it drops
+    # privileges with su-exec and
+    # runs ChannelTube itself as
+    # 1000:1000, not root (upstream
+    # entrypoint verified). No
+    # privileged mode, no extra
+    # capabilities and no docker
+    # socket are needed.
+    user: "0:0"
+    # Wrapper: on first start seed
+    # config/settings_config.json
+    # with empty media server
+    # address, token and library
+    # fields (upstream defaults are
+    # example values that would
+    # otherwise be attempted after a
+    # download), keep that file and
+    # an optional config/cookies.txt
+    # at mode 600, then exec the
+    # image's own entrypoint
+    # unchanged. An existing
+    # settings file is never
+    # overwritten. Verified live:
+    # first start shows empty media
+    # server fields, a dummy
+    # cookies.txt placed at mode 644
+    # became 600, and settings and
+    # channels survived a restart.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /channeltube/config /channeltube/downloads /channeltube/audio_downloads
+        if [ ! -f /channeltube/config/settings_config.json ]; then
+          printf '%s\n' '{"sync_start_times": [], "media_server_addresses": "", "media_server_tokens": "", "media_server_library_name": ""}' > /channeltube/config/settings_config.json
+        fi
+        chmod 600 /channeltube/config/settings_config.json
+        if [ -f /channeltube/config/cookies.txt ]; then chmod 600 /channeltube/config/cookies.txt; fi
+        exec ./thewicklowwolf-init.sh
+    # Healthcheck: python3 is in the
+    # image; it requests the web UI
+    # on 127.0.0.1 inside the
+    # container and requires status
+    # 200 (verified live from the
+    # host against the running
+    # container, because exec into
+    # the test container is not
+    # available on the test stack).
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; raise SystemExit(0 if urllib.request.urlopen('http://127.0.0.1:5000/', timeout=5).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18659
+    protocol: http
