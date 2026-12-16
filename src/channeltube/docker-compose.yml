@@ -109,23 +109,15 @@ services:
       - PUID=1000
       - PGID=1000
       - auto_update_hour=-1
-    # user: "0:0" is DELIBERATE and
-    # only for startup: the wrapper
-    # below seeds the empty settings
-    # file and tightens cookie and
-    # settings permissions, and the
-    # upstream entrypoint must start
-    # as root to give the app
-    # folders to the app user
-    # (uid 1000) before it drops
-    # privileges with su-exec and
-    # runs ChannelTube itself as
-    # 1000:1000, not root (upstream
-    # entrypoint verified). No
-    # privileged mode, no extra
-    # capabilities and no docker
-    # socket are needed.
-    user: "0:0"
+    # Non-root: the container runs as uid 1000. The wrapper
+    # below seeds the empty settings file and tightens cookie
+    # and settings permissions, and the upstream entrypoint
+    # drops to the app user (uid 1000) with su-exec and runs
+    # ChannelTube itself as 1000:1000 (upstream entrypoint
+    # verified; it has no set -e, so its chown of already
+    # owned paths is a no-op). No privileged mode, no extra
+    # capabilities and no docker socket are needed.
+    user: "1000:1000"
     # Wrapper: on first start seed
     # config/settings_config.json
     # with empty media server
